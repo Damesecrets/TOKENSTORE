@@ -1,5 +1,5 @@
-import { serverEnv } from './env'
-import type { SwapQuoteRequest } from './types'
+import { serverEnv } from './env.js'
+import type { SwapQuoteRequest } from './types.js'
 
 export async function fetchUniswapQuote(payload: SwapQuoteRequest) {
   const hasApiKey = Boolean(serverEnv.uniswapApiKey)

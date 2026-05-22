@@ -1,7 +1,7 @@
 import { z } from 'zod'
-import { assertBitrefillReady, serverEnv } from './env'
-import { fetchWithRetry } from './http'
-import type { CatalogQuery, CreateInvoiceRequest } from './types'
+import { assertBitrefillReady, serverEnv } from './env.js'
+import { fetchWithRetry } from './http.js'
+import type { CatalogQuery, CreateInvoiceRequest } from './types.js'
 
 const productListSchema = z.object({
   products: z.array(z.record(z.string(), z.unknown())).optional(),

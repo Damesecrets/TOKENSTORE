@@ -1,4 +1,4 @@
-import { serverEnv } from './env'
+import { serverEnv } from './env.js'
 
 async function pufferGet(path: string) {
   const response = await fetch(`${serverEnv.pufferBaseUrl}${path}`)

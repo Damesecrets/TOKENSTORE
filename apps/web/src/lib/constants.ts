@@ -11,5 +11,3 @@ export const PAYMENT_METHODS = [
 
 export const SERVERLESS_BASE_URL =
   import.meta.env.VITE_SERVERLESS_BASE_URL?.trim() || 'http://localhost:3000'
-
-export const TOKEN_CORE_PACKAGES = ['@consenlabs/tcx-wasm', '@imtoken/tcx-wasm', 'tcx-wasm'] as const

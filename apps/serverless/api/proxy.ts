@@ -1,4 +1,4 @@
-import { handleRequest } from '../src/index'
+import { handleRequest } from '../src/index.js'
 
 export const config = {
   runtime: 'edge',

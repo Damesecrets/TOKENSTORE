@@ -1,31 +1,15 @@
-import { TOKEN_CORE_PACKAGES } from '../../lib/constants'
+import initTcxWasm, {
+  create_keystore,
+  derive_accounts,
+  export_mnemonic,
+  sign_message,
+  sign_tx,
+} from '@consenlabs/tcx-wasm'
 
-interface LoadedTokenCoreModule {
-  createWallet?: (input: { password: string }) => Promise<{
-    id: string
-    address: string
-    keystore: string
-    mnemonic?: string
-  }>
-  importWallet?: (input: {
-    password: string
-    mnemonic?: string
-    privateKey?: string
-  }) => Promise<{
-    id: string
-    address: string
-    keystore: string
-  }>
-  signMessage?: (input: {
-    keystore: string
-    password: string
-    message: string
-  }) => Promise<{ signature: string }>
-  signTransaction?: (input: {
-    keystore: string
-    password: string
-    unsignedTx: string
-  }) => Promise<{ signedTx: string }>
+interface AccountResponse {
+  address: string
+  chain: string
+  derivationPath: string
 }
 
 export interface TokenCoreManagedWallet {
@@ -35,91 +19,159 @@ export interface TokenCoreManagedWallet {
   mnemonic?: string
 }
 
-function randomHex(bytes: number): string {
-  const array = new Uint8Array(bytes)
-  crypto.getRandomValues(array)
-  return Array.from(array, (value) => value.toString(16).padStart(2, '0')).join('')
+function randomId() {
+  return `${Date.now()}-${Math.random().toString(16).slice(2)}`
 }
 
-async function loadTokenCore(): Promise<LoadedTokenCoreModule | null> {
-  for (const packageName of TOKEN_CORE_PACKAGES) {
-    try {
-      const module = (await import(/* @vite-ignore */ packageName)) as LoadedTokenCoreModule
-      if (module.createWallet && module.importWallet && module.signMessage) {
-        return module
-      }
-    } catch {
-      // 忽略并尝试下一个包名
-    }
+function ensureString(value: unknown): string {
+  return typeof value === 'string' ? value : String(value ?? '')
+}
+
+function parseAccountList(raw: string): AccountResponse[] {
+  const parsed = JSON.parse(raw) as AccountResponse[]
+  if (!Array.isArray(parsed) || parsed.length === 0) {
+    throw new Error('Token Core 未返回可用地址')
   }
-  return null
+  return parsed
+}
+
+function deriveEthAddress(keystoreJson: string, key: string) {
+  const accountsRaw = derive_accounts(
+    JSON.stringify({
+      keystoreJson,
+      key,
+      derivations: [
+        {
+          chain: 'ETHEREUM',
+          derivationPath: "m/44'/60'/0'/0/0",
+          chainId: '1',
+          network: 'MAINNET',
+        },
+      ],
+    }),
+  )
+  const accounts = parseAccountList(accountsRaw)
+  const first = accounts[0]
+  if (!first?.address) {
+    throw new Error('Token Core 未返回 ETH 地址')
+  }
+  return first.address
 }
 
 class TokenCoreAdapter {
-  private module: LoadedTokenCoreModule | null = null
+  private initialized = false
 
-  async ensureReady() {
-    if (!this.module) {
-      this.module = await loadTokenCore()
+  private async ensureReady() {
+    if (this.initialized) {
+      return
     }
-    return this.module
+    await initTcxWasm()
+    this.initialized = true
   }
 
   async createWallet(password: string): Promise<TokenCoreManagedWallet> {
-    const module = await this.ensureReady()
-    if (module?.createWallet) {
-      return module.createWallet({ password })
-    }
-    const address = `0x${randomHex(20)}`
-    return {
-      id: randomHex(16),
-      address,
-      keystore: JSON.stringify({
-        type: 'mock',
-        address,
-        encryptedKey: randomHex(32),
+    await this.ensureReady()
+    const keystore = create_keystore(
+      JSON.stringify({
+        password,
+        network: 'MAINNET',
       }),
-      mnemonic: 'mock mode: 请安装 tcx-wasm 后再生成正式助记词',
+    )
+    const address = deriveEthAddress(keystore, password)
+    const mnemonicRaw = export_mnemonic(
+      JSON.stringify({
+        keystoreJson: keystore,
+        key: password,
+      }),
+    )
+    const mnemonic = JSON.parse(mnemonicRaw)?.mnemonic as string | undefined
+    return {
+      id: randomId(),
+      address,
+      keystore,
+      mnemonic,
     }
   }
 
   async importWallet(input: { password: string; mnemonic?: string; privateKey?: string }) {
-    const module = await this.ensureReady()
-    if (module?.importWallet) {
-      return module.importWallet(input)
+    await this.ensureReady()
+    if (!input.mnemonic?.trim()) {
+      throw new Error('当前 Token Core WASM 接口仅支持助记词导入，请输入助记词')
     }
-    const address = `0x${randomHex(20)}`
-    return {
-      id: randomHex(16),
-      address,
-      keystore: JSON.stringify({
-        type: 'mock',
-        address,
-        from: input.mnemonic ? 'mnemonic' : 'privateKey',
+    const keystore = create_keystore(
+      JSON.stringify({
+        password: input.password,
+        mnemonic: input.mnemonic.trim(),
+        network: 'MAINNET',
       }),
+    )
+    const address = deriveEthAddress(keystore, input.password)
+    return {
+      id: randomId(),
+      address,
+      keystore,
     }
   }
 
   async signMessage(input: { keystore: string; password: string; message: string }) {
-    const module = await this.ensureReady()
-    if (module?.signMessage) {
-      return module.signMessage(input)
+    await this.ensureReady()
+    const signatureRaw = sign_message(
+      JSON.stringify({
+        keystoreJson: input.keystore,
+        key: input.password,
+        chain: 'ETHEREUM',
+        derivationPath: "m/44'/60'/0'/0/0",
+        input: {
+          message: input.message,
+          signatureType: 'PersonalSign',
+        },
+      }),
+    )
+    const parsed = JSON.parse(signatureRaw) as { signature?: string }
+    if (!parsed.signature) {
+      throw new Error('Token Core 消息签名失败')
     }
-    const suffix = btoa(input.message).slice(0, 16)
-    return { signature: `0xmocksignature${suffix}` }
+    return { signature: parsed.signature }
   }
 
   async signTransaction(input: { keystore: string; password: string; unsignedTx: string }) {
-    const module = await this.ensureReady()
-    if (module?.signTransaction) {
-      return module.signTransaction(input)
+    await this.ensureReady()
+    let txData: { to?: string; value?: string } = {}
+    try {
+      txData = JSON.parse(input.unsignedTx) as { to?: string; value?: string }
+    } catch {
+      txData = {}
     }
-    return { signedTx: `0xsigned-${input.unsignedTx.slice(0, 24)}` }
+    const to = txData.to?.trim()
+    if (!to) {
+      throw new Error('交易签名失败：缺少目标地址')
+    }
+    const value = ensureString(txData.value ?? '0')
+    const signedRaw = sign_tx(
+      JSON.stringify({
+        keystoreJson: input.keystore,
+        key: input.password,
+        derivationPath: "m/44'/60'/0'/0/0",
+        input: {
+          nonce: '0',
+          gasPrice: '1000000000',
+          gasLimit: '21000',
+          to,
+          value,
+          chainId: '1',
+        },
+      }),
+    )
+    const parsed = JSON.parse(signedRaw) as { signature?: string; txHash?: string }
+    if (!parsed.signature) {
+      throw new Error('Token Core 交易签名失败')
+    }
+    return { signedTx: parsed.signature, txHash: parsed.txHash }
   }
 
   async getMode(): Promise<'tokencore' | 'mock'> {
-    const module = await this.ensureReady()
-    return module ? 'tokencore' : 'mock'
+    await this.ensureReady()
+    return 'tokencore'
   }
 }
 

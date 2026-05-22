@@ -201,8 +201,11 @@ function WalletPanel({ onSessionChange, session }: WalletPanelProps) {
                 autoComplete="off"
                 value={importText}
                 onChange={(event) => setImportText(event.target.value)}
-                placeholder="导入助记词（12词）或私钥"
+                placeholder="导入助记词（12/15/18/21/24词）"
               />
+              <div className="text-xs text-muted-foreground">
+                当前 tcx-wasm 接口使用助记词导入；若输入私钥会被安全拒绝。
+              </div>
               {createdMnemonic ? (
                 <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-700">
                   助记词（仅展示一次）：{createdMnemonic}

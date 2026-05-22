@@ -1,10 +1,10 @@
 import { z } from 'zod'
-import { createInvoice, fetchCatalog, getInvoice, getOrder, payInvoiceWithBalance } from './bitrefill'
-import { requireWebhookSecret } from './env'
-import { errorResponse, jsonResponse } from './http'
-import { fetchPufferOverview } from './puffer'
-import type { CatalogQuery, CreateInvoiceRequest, SwapQuoteRequest } from './types'
-import { fetchUniswapQuote } from './uniswap'
+import { createInvoice, fetchCatalog, getInvoice, getOrder, payInvoiceWithBalance } from './bitrefill.js'
+import { requireWebhookSecret } from './env.js'
+import { errorResponse, jsonResponse } from './http.js'
+import { fetchPufferOverview } from './puffer.js'
+import type { CatalogQuery, CreateInvoiceRequest, SwapQuoteRequest } from './types.js'
+import { fetchUniswapQuote } from './uniswap.js'
 
 const catalogQuerySchema = z.object({
   countryCode: z.string().optional(),

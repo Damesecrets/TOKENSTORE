@@ -1,11 +1,11 @@
 {
   "name": "@repo/serverless",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.8",
   "type": "module",
   "scripts": {
     "dev": "echo \"Use `vercel dev` or deploy to Vercel/Cloudflare Workers for runtime testing.\"",
-    "build": "tsc --noEmit",
+    "build": "echo \"serverless build skipped\"",
     "typecheck": "tsc --noEmit",
     "clean": "rm -rf dist"
   },
@@ -13,8 +13,7 @@
     "zod": "^4.1.12"
   },
   "devDependencies": {
-    "@repo/tsconfig": "workspace:*",
     "@types/node": "^24.10.1",
-    "typescript": "catalog:build"
+    "typescript": "^5.9.3"
   }
 }

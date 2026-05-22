@@ -1,7 +1,7 @@
 {
   "name": "@repo/web",
   "private": true,
-  "version": "0.0.0",
+  "version": "0.1.8",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -12,6 +12,7 @@
     "clean": "rm -rf dist"
   },
   "dependencies": {
+    "@consenlabs/tcx-wasm": "0.9.1",
     "@repo/ui": "workspace:*",
     "ethers": "^6.15.0",
     "react": "catalog:react",

@@ -53,6 +53,110 @@ pnpm build
 - 签名输入框关闭自动填充，敏感信息不写日志。
 
 ## 版本记录
+### v0.1.8（2026-05-22）
+#### 修复问题
+- 修复了 `nodejs` 运行时下 `request.url` 为相对路径导致 `Invalid URL` 的调用崩溃。  
+  实现方式：将 API 入口运行时切回 `edge`，与 `Request` 处理模型保持一致。
+
+#### 新增功能
+- 新增运行时模型一致性约束。  
+  实现方式：统一 API 入口使用 Edge 函数模式，避免 Node/Edge handler 形态混用。
+
+#### 优化改进
+- 优化发布稳定性。  
+  实现方式：在保留 ESM `.js` 导入规范前提下，收敛为单一运行时路径，减少环境分叉。
+
+### v0.1.7（2026-05-22）
+#### 修复问题
+- 修复了 Serverless 在 Node ESM 运行时因扩展名解析导致的 `ERR_MODULE_NOT_FOUND` 连续报错。  
+  实现方式：将服务端模块导入统一改为显式 `.js` 后缀（TypeScript ESM 推荐方式），覆盖 `api` 入口与 `src` 内部依赖。
+
+#### 新增功能
+- 新增统一 ESM 导入规范。  
+  实现方式：`api/*.ts` 与 `src/*.ts` 统一使用 `.js` 目标扩展导入，保证本地与 Vercel 行为一致。
+
+#### 优化改进
+- 优化线上可维护性。  
+  实现方式：避免依赖平台的隐式模块解析策略，降低跨环境兼容性风险。
+
+### v0.1.6（2026-05-22）
+#### 修复问题
+- 修复了 Vercel Node Function 加载 `src/index` 时出现 `ERR_MODULE_NOT_FOUND` 的模块解析异常。  
+  实现方式：将 API 入口对服务端主处理器的导入改为显式 `../src/index.ts` 路径，避免 ESM 解析歧义。
+
+#### 新增功能
+- 新增 API 入口显式模块路径策略。  
+  实现方式：在 `proxy.ts` 与 `[...path].ts` 双入口统一使用 `.ts` 扩展导入。
+
+#### 优化改进
+- 优化 Serverless 在 Vercel Node Runtime 下的兼容性。  
+  实现方式：通过最小改动保留原有目录结构，减少大规模迁移带来的发布风险。
+
+### v0.1.5（2026-05-22）
+#### 修复问题
+- 修复了 API 已命中但返回 500 的运行时不兼容问题。  
+  实现方式：将 `apps/serverless/api/proxy.ts` 与 `apps/serverless/api/[...path].ts` 的运行时从 `edge` 切换为 `nodejs`，兼容 Node `crypto` 等依赖。
+
+#### 新增功能
+- 新增 Node Runtime 明确声明，避免平台默认推断差异。  
+  实现方式：在两个 API 入口文件的 `config` 中显式指定 `runtime: 'nodejs'`。
+
+#### 优化改进
+- 优化线上排障闭环。  
+  实现方式：通过部署后接口探测与日志检查分离“路由问题”和“运行时问题”，缩短故障定位路径。
+
+### v0.1.4（2026-05-22）
+#### 修复问题
+- 修复了 `/api/catalog` 经 rewrite 后路径丢失，导致服务端路由总是返回 404 的问题。  
+  实现方式：取消 `/api/* -> /api/proxy` 重写，改为 Vercel 原生 catch-all 函数路由。
+
+#### 新增功能
+- 新增 `apps/serverless/api/[...path].ts` 统一 API 入口。  
+  实现方式：所有 `/api/*` 请求直接命中 Edge 函数并透传给 `handleRequest`，保留原始路径用于业务路由分发。
+
+#### 优化改进
+- 优化 Serverless 路由配置简洁度。  
+  实现方式：`apps/serverless/vercel.json` 仅保留 `installCommand`，减少重写链路和潜在歧义。
+
+### v0.1.3（2026-05-22）
+#### 修复问题
+- 修复了 Serverless 发布时 `Function Runtimes must have a valid version` 的构建报错。  
+  实现方式：移除 `vercel.json` 中不兼容的新式 runtime 声明，保留 API 入口文件内的 Edge 运行时声明。
+
+#### 新增功能
+- 新增 Vercel 函数自动发现兼容路径。  
+  实现方式：保持 `apps/serverless/api/proxy.ts` 作为标准函数入口，并继续通过 `rewrites` 统一 `/api/*` 访问。
+
+#### 优化改进
+- 优化补丁发布节奏。  
+  实现方式：同步更新 `apps/web` 与 `apps/serverless` 版本号至 `0.1.3`，并补充对应变更日志。
+
+### v0.1.2（2026-05-22）
+#### 修复问题
+- 修复了 API 项目发布后 `/api/catalog` 返回 `NOT_FOUND` 的路由失效问题。  
+  实现方式：调整 `apps/serverless/vercel.json` 为纯函数部署模式，显式声明 `functions.api/proxy.ts`，移除静态 `outputDirectory` 误判。
+
+#### 新增功能
+- 新增 Serverless 路由声明，确保 `/api/*` 统一进入代理处理。  
+  实现方式：通过 `rewrites` 将 `/api/(.*)` 指向 `/api/proxy`，并由 `proxy.ts` 转发到统一 `handleRequest`。
+
+#### 优化改进
+- 优化版本管理一致性。  
+  实现方式：同步提升 `apps/web` 与 `apps/serverless` 包版本到 `0.1.2`，并补充本次变更记录。
+
+### v0.1.1（2026-05-22）
+#### 修复问题
+- 修复了 Vercel API 项目在安装依赖时 `pnpm` 拉取元数据失败导致发布中断的问题。  
+  实现方式：在 `apps/serverless/vercel.json` 显式设置 `installCommand: npm install`，让 Serverless 子项目走稳定安装链路。
+
+#### 新增功能
+- 新增 Token Core 真接入可验证路径。  
+  实现方式：钱包模块统一调用 `@consenlabs/tcx-wasm` 的 `create_keystore / derive_accounts / export_mnemonic / sign_message / sign_tx`，并在构建产物中打包 `tcx_wasm_bg.wasm` 以支持浏览器端真实签名。
+
+#### 优化改进
+- 优化前端 Vercel 构建兼容性，降低 pnpm 版本不一致导致的构建失败概率。  
+  实现方式：将根目录 `vercel.json` 的安装命令固定为 `corepack + pnpm@9.15.9`，与 lockfile v9 对齐。
+
 ### v0.1.0（2026-05-22）
 #### 修复问题
 - 修复了“前端直连第三方支付 API 会暴露密钥”的安全问题。  
