@@ -158,7 +158,10 @@ export async function handleRequest(request: Request): Promise<Response> {
     if (path === '/api/catalog' && request.method === 'GET') {
       return await handleCatalog(request)
     }
-    if (path === '/api/checkout/invoice' && request.method === 'POST') {
+    if (path === '/api/checkout/invoice') {
+      if (request.method !== 'POST') {
+        return fail('请使用 POST /api/checkout/invoice 创建发票', 405)
+      }
       return await handleCreateInvoice(request)
     }
     if (path.startsWith('/api/checkout/invoice/')) {
