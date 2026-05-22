@@ -53,6 +53,19 @@ pnpm build
 - 签名输入框关闭自动填充，敏感信息不写日志。
 
 ## 版本记录
+### v0.1.9（2026-05-22）
+#### 修复问题
+- 修复了已配置 `BITREFILL_API_KEY` 但商品目录接口仍返回 401 的鉴权失败问题。  
+  实现方式：根据 Bitrefill 官方 quickstart，将请求头从 `x-api-key` 改为 `Authorization: Bearer <API_KEY>`。
+
+#### 新增功能
+- 新增标准 Bearer 鉴权链路。  
+  实现方式：统一由 `bitrefillFetch` 注入 `Authorization` 头，覆盖商品、发票、订单等全部 Bitrefill 请求。
+
+#### 优化改进
+- 优化第三方接口兼容性与可维护性。  
+  实现方式：按官方文档对齐认证方式，减少后续 API 变更带来的不确定性。
+
 ### v0.1.8（2026-05-22）
 #### 修复问题
 - 修复了 `nodejs` 运行时下 `request.url` 为相对路径导致 `Invalid URL` 的调用崩溃。  

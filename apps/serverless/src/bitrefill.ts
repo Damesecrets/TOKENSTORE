@@ -14,7 +14,7 @@ async function bitrefillFetch(path: string, init: RequestInit = {}) {
     ...init,
     headers: {
       'content-type': 'application/json',
-      'x-api-key': serverEnv.bitrefillApiKey,
+      Authorization: `Bearer ${serverEnv.bitrefillApiKey}`,
       ...(init.headers ?? {}),
     },
   })
