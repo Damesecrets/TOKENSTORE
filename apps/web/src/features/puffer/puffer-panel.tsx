@@ -5,16 +5,61 @@ import { Input } from '@repo/ui/components/input'
 import { Label } from '@repo/ui/components/label'
 import { toast } from '@repo/ui/components/toast'
 import { useEffect, useState } from 'react'
+import type { CheckoutSession } from '../../types/domain'
 import { fetchPufferPosition, fetchSwapQuote } from '../commerce/commerce-api'
+
+interface SimulateStakePayload {
+  stakeEth: number
+  receivedPufEth: number
+}
+
+interface SimulateSwapPayload {
+  paymentMethod: CheckoutSession['paymentMethod']
+  inputAmount: number
+  outputAmount: number
+}
 
 interface PufferPanelProps {
   walletAddress?: string
+  mode: CheckoutSession['mode']
+  paymentMethod: CheckoutSession['paymentMethod']
+  onSimulateStake?: (payload: SimulateStakePayload) => void
+  onSimulateSwap?: (payload: SimulateSwapPayload) => void
 }
 
-function PufferPanel({ walletAddress }: PufferPanelProps) {
+const PUFETH_TOKEN = '0xd9a442856c234a39a81a089c06451ebaa4306a72'
+
+const TARGET_TOKEN_ADDRESS: Record<CheckoutSession['paymentMethod'], string> = {
+  ethereum: '0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE',
+  usdc_erc20: '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48',
+  usdt_erc20: '0xdAC17F958D2ee523a2206206994597C13D831ec7',
+}
+
+function getSimulatedRate(method: CheckoutSession['paymentMethod']) {
+  if (method === 'ethereum') {
+    return 0.997
+  }
+  if (method === 'usdc_erc20') {
+    return 3550
+  }
+  return 3548
+}
+
+function toWeiFromEthAmount(value: number) {
+  const microUnits = BigInt(Math.round(value * 1_000_000))
+  return (microUnits * 1_000_000_000_000n).toString()
+}
+
+function PufferPanel({
+  walletAddress,
+  mode,
+  paymentMethod,
+  onSimulateStake,
+  onSimulateSwap,
+}: PufferPanelProps) {
   const [loading, setLoading] = useState(false)
   const [stakeAmount, setStakeAmount] = useState('0.1')
-  const [quoteAmount, setQuoteAmount] = useState('1000000')
+  const [quoteAmount, setQuoteAmount] = useState('0.1')
   const [quoteLink, setQuoteLink] = useState('')
   const [position, setPosition] = useState({
     pufEthPerEth: '--',
@@ -49,6 +94,23 @@ function PufferPanel({ walletAddress }: PufferPanelProps) {
       toast.error('请先连接钱包再进行质押')
       return
     }
+    const amount = Number(stakeAmount)
+    if (!Number.isFinite(amount) || amount <= 0) {
+      toast.error('请输入有效的质押数量')
+      return
+    }
+
+    if (mode === 'test') {
+      const rate = Number(position.pufEthPerEth)
+      const resolvedRate = Number.isFinite(rate) && rate > 0 ? rate : 1
+      onSimulateStake?.({
+        stakeEth: amount,
+        receivedPufEth: amount * resolvedRate,
+      })
+      toast.success('测试模式：已模拟 Puffer 质押')
+      return
+    }
+
     setLoading(true)
     try {
       const sdkPackage = '@pufferfinance/puffer-sdk'
@@ -66,14 +128,29 @@ function PufferPanel({ walletAddress }: PufferPanelProps) {
   }
 
   const handleQuote = async () => {
+    const amount = Number(quoteAmount)
+    if (!Number.isFinite(amount) || amount <= 0) {
+      toast.error('请输入有效的兑换数量')
+      return
+    }
     try {
       const quote = await fetchSwapQuote({
-        fromToken: '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48',
-        toToken: '0xd9a442856c234a39a81a089c06451ebaa4306a72',
-        amount: quoteAmount,
+        fromToken: PUFETH_TOKEN,
+        toToken: TARGET_TOKEN_ADDRESS[paymentMethod],
+        amount: toWeiFromEthAmount(amount),
         walletAddress,
       })
       setQuoteLink(quote.swapUrl)
+      if (mode === 'test') {
+        const outputAmount = amount * getSimulatedRate(paymentMethod)
+        onSimulateSwap?.({
+          paymentMethod,
+          inputAmount: amount,
+          outputAmount,
+        })
+        toast.success('测试模式：已模拟 Uniswap 兑换')
+        return
+      }
       if (quote.message) {
         toast.message(quote.message)
       } else {
@@ -116,14 +193,16 @@ function PufferPanel({ walletAddress }: PufferPanelProps) {
           </Button>
         </div>
         <div className="space-y-2">
-          <Label htmlFor="swap-amount">Uniswap 兑换输入数量（最小单位）</Label>
+          <Label htmlFor="swap-amount">
+            Uniswap 兑换输入数量（pufETH）
+          </Label>
           <Input
             id="swap-amount"
             value={quoteAmount}
             onChange={(event) => setQuoteAmount(event.target.value)}
           />
           <Button variant="outline" onClick={handleQuote}>
-            获取兑换路径
+            {mode === 'test' ? '模拟兑换并获取路径' : '获取兑换路径'}
           </Button>
           {quoteLink ? (
             <a className="text-sm text-primary underline" href={quoteLink} target="_blank" rel="noreferrer">

@@ -27,6 +27,59 @@ import { WalletPanel } from '../wallet/wallet-panel'
 import { walletStore } from '../wallet/wallet-store'
 import { createCheckoutInvoice, fetchCatalog, fetchInvoice, fetchOrder } from './commerce-api'
 
+interface SimulatedBalances {
+  eth: number
+  pufEth: number
+  usdc: number
+  usdt: number
+}
+
+type FundingSource = 'eth' | 'pufeth'
+
+const SIM_STORAGE_KEY = 'wallet-commerce-assistant.simulated-balances.v1'
+
+const DEFAULT_SIMULATED_BALANCES: SimulatedBalances = {
+  eth: 20,
+  pufEth: 0,
+  usdc: 0,
+  usdt: 0,
+}
+
+function readSimulatedBalances(): SimulatedBalances {
+  const raw = localStorage.getItem(SIM_STORAGE_KEY)
+  if (!raw) {
+    return DEFAULT_SIMULATED_BALANCES
+  }
+  try {
+    const parsed = JSON.parse(raw) as Partial<SimulatedBalances>
+    return {
+      eth: Number(parsed.eth ?? DEFAULT_SIMULATED_BALANCES.eth),
+      pufEth: Number(parsed.pufEth ?? DEFAULT_SIMULATED_BALANCES.pufEth),
+      usdc: Number(parsed.usdc ?? DEFAULT_SIMULATED_BALANCES.usdc),
+      usdt: Number(parsed.usdt ?? DEFAULT_SIMULATED_BALANCES.usdt),
+    }
+  } catch {
+    return DEFAULT_SIMULATED_BALANCES
+  }
+}
+
+function formatTokenAmount(value: number, digits = 6) {
+  if (!Number.isFinite(value)) {
+    return '0'
+  }
+  return value.toFixed(digits).replace(/\.?0+$/, '')
+}
+
+function getSwapRate(paymentMethod: CheckoutSession['paymentMethod']) {
+  if (paymentMethod === 'ethereum') {
+    return 0.997
+  }
+  if (paymentMethod === 'usdc_erc20') {
+    return 3550
+  }
+  return 3548
+}
+
 function CommerceAssistantPage() {
   const [catalogLoading, setCatalogLoading] = useState(false)
   const [catalogQuery, setCatalogQuery] = useState('')
@@ -48,6 +101,13 @@ function CommerceAssistantPage() {
   const [checkoutNote, setCheckoutNote] = useState('')
   const [riskDialogOpen, setRiskDialogOpen] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+  const [fundingSource, setFundingSource] = useState<FundingSource>('eth')
+  const [simulatedBalances, setSimulatedBalances] = useState<SimulatedBalances>(() =>
+    readSimulatedBalances(),
+  )
+  const [simulationLogs, setSimulationLogs] = useState<string[]>([
+    '测试模式初始化：默认注入 20 ETH，用于模拟质押、兑换和支付。',
+  ])
   const risk = useMemo(
     () =>
       evaluateSignRisk({
@@ -70,10 +130,17 @@ function CommerceAssistantPage() {
   }, [checkoutSession.mode])
 
   useEffect(() => {
+    localStorage.setItem(SIM_STORAGE_KEY, JSON.stringify(simulatedBalances))
+  }, [simulatedBalances])
+
+  useEffect(() => {
     handleLoadCatalog()
   }, [])
 
   useEffect(() => {
+    if (checkoutSession.mode === 'test') {
+      return
+    }
     if (!invoice?.invoiceId) {
       return
     }
@@ -93,7 +160,7 @@ function CommerceAssistantPage() {
       }
     }, 4000)
     return () => window.clearTimeout(timer)
-  }, [invoice])
+  }, [invoice, checkoutSession.mode])
 
   const handleLoadCatalog = async () => {
     setCatalogLoading(true)
@@ -204,6 +271,68 @@ function CommerceAssistantPage() {
         password: checkoutPassword,
         unsignedTx,
       })
+
+      if (checkoutSession.mode === 'test') {
+        const paymentAmount = Number(invoice.paymentPrice ?? '0')
+        if (!Number.isFinite(paymentAmount) || paymentAmount <= 0) {
+          throw new Error('测试支付失败：发票金额无效')
+        }
+
+        const paymentToken =
+          checkoutSession.paymentMethod === 'ethereum'
+            ? 'eth'
+            : checkoutSession.paymentMethod === 'usdc_erc20'
+              ? 'usdc'
+              : 'usdt'
+
+        let nextBalances = { ...simulatedBalances }
+        const nextLogs = [...simulationLogs]
+
+        if (fundingSource === 'pufeth') {
+          const rate = getSwapRate(checkoutSession.paymentMethod)
+          const requiredPufEth = paymentAmount / rate
+          if (nextBalances.pufEth < requiredPufEth) {
+            throw new Error('pufETH 余额不足，请先质押更多 ETH')
+          }
+          nextBalances.pufEth -= requiredPufEth
+          nextBalances[paymentToken] += paymentAmount
+          nextLogs.unshift(
+            `Uniswap 模拟兑换：${formatTokenAmount(requiredPufEth, 6)} pufETH -> ${formatTokenAmount(paymentAmount, 4)} ${checkoutSession.paymentMethod === 'ethereum' ? 'ETH' : checkoutSession.paymentMethod === 'usdc_erc20' ? 'USDC' : 'USDT'}`,
+          )
+        }
+
+        if (nextBalances[paymentToken] < paymentAmount) {
+          throw new Error('测试余额不足，请先补充对应支付币种或使用 pufETH 兑换')
+        }
+
+        nextBalances[paymentToken] -= paymentAmount
+        nextLogs.unshift(
+          `Bitrefill 测试支付：已扣减 ${formatTokenAmount(paymentAmount, 4)} ${checkoutSession.paymentMethod === 'ethereum' ? 'ETH' : checkoutSession.paymentMethod === 'usdc_erc20' ? 'USDC' : 'USDT'}`,
+        )
+
+        setSimulatedBalances(nextBalances)
+        setSimulationLogs(nextLogs)
+
+        setInvoice((current) => (current ? { ...current, status: 'payment_detected' } : current))
+        window.setTimeout(() => {
+          setInvoice((current) => (current ? { ...current, status: 'payment_confirmed' } : current))
+        }, 1200)
+        window.setTimeout(() => {
+          setInvoice((current) => (current ? { ...current, status: 'complete' } : current))
+          setOrder({
+            orderId: `SIM-${Date.now()}`,
+            status: 'complete',
+            delivery: '测试模式：已模拟发放兑换码/链接',
+            raw: {
+              simulated: true,
+            },
+          })
+        }, 2600)
+
+        toast.success('测试模式：已完成签名、兑换与支付模拟流程')
+        setRiskDialogOpen(false)
+        return
+      }
 
       const ethereum = (window as Window & { ethereum?: { request: (args: unknown) => Promise<string> } })
         .ethereum
@@ -322,7 +451,7 @@ function CommerceAssistantPage() {
                 </div>
               ))}
             </div>
-            <div className="grid gap-3 md:grid-cols-2">
+            <div className="grid gap-3 md:grid-cols-3">
               <div className="space-y-2">
                 <Label>支付币种</Label>
                 <Select
@@ -344,6 +473,18 @@ function CommerceAssistantPage() {
                 </Select>
               </div>
               <div className="space-y-2">
+                <Label>支付资金来源</Label>
+                <Select value={fundingSource} onValueChange={(value: FundingSource) => setFundingSource(value)}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="eth">钱包余额（ETH / 稳定币）</SelectItem>
+                    <SelectItem value="pufeth">Puffer 质押代币（先兑换）</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
                 <Label>签名密码（本地）</Label>
                 <Input
                   type="password"
@@ -357,6 +498,11 @@ function CommerceAssistantPage() {
             <div className="rounded-lg bg-surface-cool p-3 text-sm">
               合计金额：<span className="font-semibold">{formatFiat(totalFiat, 'USD')}</span>
             </div>
+            {fundingSource === 'pufeth' ? (
+              <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-700">
+                当前将使用 pufETH 经 Uniswap 兑换为支付币种后再完成 Bitrefill 支付。
+              </div>
+            ) : null}
             <div className="flex flex-wrap gap-2">
               <Button disabled={submitting} onClick={handleCreateInvoice}>
                 创建 Bitrefill 发票
@@ -401,7 +547,90 @@ function CommerceAssistantPage() {
       </div>
 
       <div className="space-y-6">
-        <PufferPanel walletAddress={session?.address} />
+        <Card>
+          <CardHeader>
+            <CardTitle>测试钱包资产</CardTitle>
+            <CardDescription>默认显示 20 ETH，可用于测试质押、兑换和 Bitrefill 支付流程。</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3 text-sm">
+            <div className="grid grid-cols-2 gap-2">
+              <div className="rounded-lg bg-surface-cool p-3">ETH：{formatTokenAmount(simulatedBalances.eth, 4)}</div>
+              <div className="rounded-lg bg-surface-cool p-3">
+                pufETH：{formatTokenAmount(simulatedBalances.pufEth, 6)}
+              </div>
+              <div className="rounded-lg bg-surface-cool p-3">
+                USDC：{formatTokenAmount(simulatedBalances.usdc, 2)}
+              </div>
+              <div className="rounded-lg bg-surface-cool p-3">
+                USDT：{formatTokenAmount(simulatedBalances.usdt, 2)}
+              </div>
+            </div>
+            <div className="flex gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  setSimulatedBalances(DEFAULT_SIMULATED_BALANCES)
+                  setSimulationLogs((current) => [
+                    '测试资产已重置：20 ETH / 0 pufETH / 0 USDC / 0 USDT。',
+                    ...current,
+                  ])
+                }}
+              >
+                重置测试资产
+              </Button>
+            </div>
+            <div className="space-y-1 rounded-lg border p-3">
+              <div className="text-xs font-semibold text-muted-foreground">测试流程记录</div>
+              {simulationLogs.slice(0, 5).map((log, index) => (
+                <div key={`${index}-${log}`} className="text-xs">
+                  {log}
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+        <PufferPanel
+          mode={checkoutSession.mode}
+          walletAddress={session?.address}
+          paymentMethod={checkoutSession.paymentMethod}
+          onSimulateStake={(payload) => {
+            if (simulatedBalances.eth < payload.stakeEth) {
+              toast.error('ETH 测试余额不足，无法继续质押')
+              return
+            }
+            setSimulatedBalances((current) => ({
+              ...current,
+              eth: current.eth - payload.stakeEth,
+              pufEth: current.pufEth + payload.receivedPufEth,
+            }))
+            setSimulationLogs((current) => [
+              `Puffer 测试质押：${formatTokenAmount(payload.stakeEth, 4)} ETH -> ${formatTokenAmount(payload.receivedPufEth, 6)} pufETH`,
+              ...current,
+            ])
+          }}
+          onSimulateSwap={(payload) => {
+            if (simulatedBalances.pufEth < payload.inputAmount) {
+              toast.error('pufETH 测试余额不足，无法继续兑换')
+              return
+            }
+            const tokenKey =
+              payload.paymentMethod === 'ethereum'
+                ? 'eth'
+                : payload.paymentMethod === 'usdc_erc20'
+                  ? 'usdc'
+                  : 'usdt'
+            setSimulatedBalances((current) => ({
+              ...current,
+              pufEth: current.pufEth - payload.inputAmount,
+              [tokenKey]: current[tokenKey] + payload.outputAmount,
+            }))
+            setSimulationLogs((current) => [
+              `Uniswap 测试兑换：${formatTokenAmount(payload.inputAmount, 6)} pufETH -> ${formatTokenAmount(payload.outputAmount, 4)} ${payload.paymentMethod === 'ethereum' ? 'ETH' : payload.paymentMethod === 'usdc_erc20' ? 'USDC' : 'USDT'}`,
+              ...current,
+            ])
+          }}
+        />
         <Alert>
           <AlertTitle>安全模式</AlertTitle>
           <AlertDescription>

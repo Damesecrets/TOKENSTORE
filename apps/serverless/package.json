@@ -1,7 +1,7 @@
 {
   "name": "@repo/serverless",
   "private": true,
-  "version": "0.1.11",
+  "version": "0.1.12",
   "type": "module",
   "scripts": {
     "dev": "echo \"Use `vercel dev` or deploy to Vercel/Cloudflare Workers for runtime testing.\"",
