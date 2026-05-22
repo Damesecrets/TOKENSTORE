@@ -1,7 +1,7 @@
-import { WalletDashboard } from '../features/wallet/wallet-dashboard'
+import { CommerceAssistantPage } from '../features/commerce/commerce-assistant-page'
 
 function HomePage() {
-  return <WalletDashboard />
+  return <CommerceAssistantPage />
 }
 
 export { HomePage }

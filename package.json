@@ -7,6 +7,8 @@
   },
   "scripts": {
     "dev": "pnpm --filter @repo/web dev",
+    "dev:serverless": "pnpm --filter @repo/serverless dev",
+    "dev:all": "pnpm --filter @repo/serverless dev & pnpm --filter @repo/web dev",
     "build": "pnpm -r --if-present build",
     "test": "pnpm -r --if-present test",
     "format": "biome format --write .",

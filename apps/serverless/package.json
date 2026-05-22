@@ -1,0 +1,20 @@
+{
+  "name": "@repo/serverless",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "echo \"Use `vercel dev` or deploy to Vercel/Cloudflare Workers for runtime testing.\"",
+    "build": "tsc --noEmit",
+    "typecheck": "tsc --noEmit",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "zod": "^4.1.12"
+  },
+  "devDependencies": {
+    "@repo/tsconfig": "workspace:*",
+    "@types/node": "^24.10.1",
+    "typescript": "catalog:build"
+  }
+}
