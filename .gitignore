@@ -32,3 +32,4 @@ coverage/
 
 # local ssh keys (project-scoped)
 .ssh/
+id_ed25519*
