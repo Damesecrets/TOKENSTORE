@@ -29,3 +29,6 @@ coverage/
 
 .pnpm-store
 .vercel
+
+# local ssh keys (project-scoped)
+.ssh/
